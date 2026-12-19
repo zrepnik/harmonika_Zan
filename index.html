@@ -25,9 +25,14 @@
             <p class="eyebrow">Moj repertoar</p>
             <h1 id="songs-title">Pesmi <span class="count" id="song-count">0</span></h1>
           </div>
-          <button class="icon-btn" id="sort-btn" aria-label="Razvrsti">
-            <svg viewBox="0 0 24 24"><path d="M3 6h13M3 12h9M3 18h5M17 8V20m0 0-3-3m3 3 3-3"/></svg>
-          </button>
+          <div class="topbar__actions">
+            <button class="icon-btn" id="select-btn" aria-label="Izberi pesmi" title="Izberi pesmi">
+              <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5"/><path d="m8 12 3 3 5-6"/></svg>
+            </button>
+            <button class="icon-btn" id="sort-btn" aria-label="Razvrsti" title="Razvrsti">
+              <svg viewBox="0 0 24 24"><path d="M3 6h13M3 12h9M3 18h5M17 8v12m0 0-3-3m3 3 3-3"/></svg>
+            </button>
+          </div>
         </div>
         <label class="search">
           <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
@@ -50,10 +55,11 @@
           <svg viewBox="0 0 64 64"><path d="M24 46V14l28-6v32"/><circle cx="18" cy="46" r="6"/><circle cx="46" cy="40" r="6"/></svg>
         </div>
         <h2>Še ni pesmi</h2>
-        <p>Dodaj prvo pesem ali uvozi seznam, ki ga imaš v Beležkah.</p>
+        <p>Dodaj prvo pesem, uvozi seznam iz Beležk ali odpri datoteko s pesmimi.</p>
         <div class="empty__actions">
           <button class="btn btn--primary" data-action="add">Dodaj pesem</button>
           <button class="btn btn--ghost" data-action="import-text">Uvozi seznam</button>
+          <button class="btn btn--ghost" data-action="import-json">Uvozi datoteko</button>
         </div>
       </div>
 
@@ -64,6 +70,22 @@
       <button class="fab" data-action="add" aria-label="Dodaj pesem">
         <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
       </button>
+
+      <!-- Vrstica za izbiro več pesmi -->
+      <div class="selectbar" id="selectbar" hidden>
+        <button class="selectbar__close" id="select-cancel" aria-label="Prekliči izbiro">
+          <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+        <span class="selectbar__count" id="select-count">0 izbranih</span>
+        <button class="selectbar__btn" id="select-all">Vse</button>
+        <button class="selectbar__btn selectbar__btn--accent" id="select-export">
+          <svg viewBox="0 0 24 24"><path d="M12 15V3m0 0-4 4m4-4 4 4M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></svg>
+          Izvozi
+        </button>
+        <button class="selectbar__btn selectbar__btn--danger" id="select-delete" aria-label="Izbriši izbrane">
+          <svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13M9 7V4h6v3"/></svg>
+        </button>
+      </div>
     </section>
 
     <!-- ============ NAKLJUČNA ============ -->
@@ -76,10 +98,10 @@
       <div class="random">
         <div class="chips chips--center" id="random-chips" role="toolbar" aria-label="Izbor za naključno">
           <button class="chip is-active" data-pool="all">Vse</button>
-          <button class="chip" data-pool="sola">Glasbena šola</button>
+          <button class="chip" data-pool="sola">Šola</button>
           <button class="chip" data-pool="sam">Sam</button>
-          <button class="chip" data-pool="znam">Samo znane</button>
-          <button class="chip" data-pool="fav">★</button>
+          <button class="chip" data-pool="znam">Znane</button>
+          <button class="chip" data-pool="fav" aria-label="Priljubljene">★</button>
         </div>
 
         <div class="random-card" id="random-card">
@@ -108,26 +130,30 @@
 
       <div class="stats" id="stats"></div>
 
-      <h2 class="section-title">Podatki</h2>
+      <h2 class="section-title">Uvoz in izvoz</h2>
       <div class="menu">
+        <button class="menu__item" data-action="import-json">
+          <span class="menu__icon"><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></svg></span>
+          <span><strong>Uvozi pesmi iz datoteke</strong><small>Ena ali več pesmi, izbereš, katere dodaš</small></span>
+        </button>
+        <button class="menu__item" data-action="select-mode">
+          <span class="menu__icon"><svg viewBox="0 0 24 24"><path d="M12 15V3m0 0-4 4m4-4 4 4M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></svg></span>
+          <span><strong>Izvozi izbrane pesmi</strong><small>Označi pesmi in jih pošlji ali shrani</small></span>
+        </button>
+        <button class="menu__item" data-action="export-all">
+          <span class="menu__icon"><svg viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6"/></svg></span>
+          <span><strong>Varnostna kopija vseh pesmi</strong><small>Shrani celoten repertoar v datoteko</small></span>
+        </button>
         <button class="menu__item" data-action="import-text">
           <span class="menu__icon"><svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg></span>
           <span><strong>Uvozi seznam iz Beležk</strong><small>Prilepi besedilo, vsaka vrstica je ena pesem</small></span>
-        </button>
-        <button class="menu__item" data-action="export">
-          <span class="menu__icon"><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg></span>
-          <span><strong>Izvozi varnostno kopijo</strong><small>Shrani vse pesmi v datoteko .json</small></span>
-        </button>
-        <button class="menu__item" data-action="import-json">
-          <span class="menu__icon"><svg viewBox="0 0 24 24"><path d="M12 21V9m0 0-4 4m4-4 4 4M4 7V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2"/></svg></span>
-          <span><strong>Obnovi iz varnostne kopije</strong><small>Naloži prej izvoženo datoteko .json</small></span>
         </button>
         <button class="menu__item menu__item--danger" data-action="wipe">
           <span class="menu__icon"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13M9 7V4h6v3"/></svg></span>
           <span><strong>Izbriši vse pesmi</strong><small>Tega ni mogoče razveljaviti</small></span>
         </button>
       </div>
-      <input type="file" id="json-file" accept="application/json,.json" hidden>
+      <input type="file" id="json-file" accept="application/json,.json,.txt" hidden>
       <p class="footnote">Pesmi so shranjene samo na tem telefonu. Občasno naredi varnostno kopijo.</p>
     </section>
 
@@ -148,7 +174,7 @@
     </nav>
   </div>
 
-  <!-- ============ SHEET (obrazec / podrobnosti) ============ -->
+  <!-- ============ SHEET (obrazec / podrobnosti / uvoz) ============ -->
   <div class="sheet-backdrop" id="sheet-backdrop" hidden></div>
   <div class="sheet" id="sheet" role="dialog" aria-modal="true" hidden>
     <div class="sheet__handle" aria-hidden="true"></div>
