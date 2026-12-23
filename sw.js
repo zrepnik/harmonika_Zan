@@ -1,12 +1,11 @@
 /* Service worker: aplikacija deluje tudi brez interneta.
    Ob vsaki spremembi datotek povečaj VERSION, da se telefon posodobi. */
-const VERSION = 'repertoar-v3';
+const VERSION = 'repertoar-v4';
 const ASSETS = [
   './',
   'index.html',
   'css/styles.css',
   'js/app.js',
-  'js/harmonika.js',
   'manifest.webmanifest',
   'icons/icon.svg',
   'icons/icon-192.png',
