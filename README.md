@@ -12,6 +12,8 @@ Mobilna aplikacija (PWA) za seznam pesmi, ki jih znam igrati na harmoniko.
 - **Uvoz**: iz datoteke `.json` s predogledom, kjer izbereš, katere pesmi dodaš; podvojene so prepoznane
 - **Uvoz seznama iz Beležk**: prilepiš besedilo, vsaka vrstica je ena pesem (`Naslov – Izvajalec https://youtu.be/…`)
 - **Varnostna kopija** celotnega repertoarja
+- **Harmonika**: trivrstna diatonična harmonika (B-Es-As in druge uglasitve) za igranje s tipkovnico ali na dotik
+- **Test tipk**: preveri, koliko tipk hkrati zazna naprava
 - Deluje **brez interneta**, podatki ostanejo na telefonu
 
 ## Namestitev na telefon
@@ -25,12 +27,27 @@ Mobilna aplikacija (PWA) za seznam pesmi, ki jih znam igrati na harmoniko.
 Repository → **Settings → Pages** → *Source: Deploy from a branch* → izberi vejo in mapo `/ (root)` → **Save**.
 Čez minuto ali dve je aplikacija na `https://zrepnik.github.io/harmonika_Zan/`.
 
+## Harmonika
+
+| Del | Tipke (slovenska tipkovnica) |
+|---|---|
+| Notranja vrsta (As) | `Q` … `P` |
+| Srednja vrsta (Es) | `A` … `Č` |
+| Zunanja vrsta (B) | `Y` … `-` |
+| Basi in akordi | `1` … `6` |
+| Meh | preslednica (drži = razteg) |
+
+Načelo razporeda (tonika na stisk, dominanta na razteg, isti ton na 5. stopnji) je preverjeno, začetna oktava in število gumbov pa še ne. Pomožnih gumbov in dodatnih basov še ni.
+
+Tone popraviš na vrhu `js/harmonika.js` v razdelku *RAZPORED*.
+
 ## Struktura
 
 ```
 index.html             – zgradba aplikacije
 css/styles.css         – izgled
 js/app.js              – vsa logika (shranjevanje, uvoz/izvoz, naključna izbira …)
+js/harmonika.js        – harmonika: razpored tonov, zvok, igranje in test tipk
 sw.js                  – service worker za delovanje brez interneta
 manifest.webmanifest   – podatki za namestitev na telefon
 icons/                 – ikone
@@ -38,7 +55,7 @@ icons/                 – ikone
 
 ## Posodabljanje
 
-Po spremembi datotek povečaj `VERSION` v `sw.js` (npr. `repertoar-v2`), da telefon naloži novo različico.
+Po spremembi datotek povečaj `VERSION` v `sw.js` (npr. `repertoar-v3`), da telefon naloži novo različico.
 
 ## Format izvozne datoteke
 

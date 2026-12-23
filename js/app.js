@@ -941,6 +941,7 @@
     if (id === 'view-random') updateRandomHint();
     if (id === 'view-more') renderStats();
     window.scrollTo({ top: 0 });
+    document.dispatchEvent(new CustomEvent('viewchange', { detail: id }));
   }
 
   function renderAll() {
