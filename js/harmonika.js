@@ -207,8 +207,8 @@
     const list = [...buttons.values()];
     const row = (id, title) => `<div class="hm-row hm-row--${id}"><span class="hm-row__name">${title}</span>
       ${list.filter((b) => b.row === id).map(btn).join('')}</div>`;
-    stage.innerHTML = `<div class="hm-bass">${row('b', 'Basi')}</div>
-      <div class="hm-treble">${row('n', names[2])}${row('s', names[1])}${row('z', names[0])}</div>`;
+    stage.innerHTML = `<div class="hm-treble">${row('z', names[0])}${row('s', names[1])}${row('n', names[2])}</div>
+      <div class="hm-bass">${row('b', 'Basi')}</div>`;
     paintDirection();
   }
 

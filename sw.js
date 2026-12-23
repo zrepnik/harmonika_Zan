@@ -1,6 +1,6 @@
 /* Service worker: aplikacija deluje tudi brez interneta.
    Ob vsaki spremembi datotek povečaj VERSION, da se telefon posodobi. */
-const VERSION = 'repertoar-v2';
+const VERSION = 'repertoar-v3';
 const ASSETS = [
   './',
   'index.html',

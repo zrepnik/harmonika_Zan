@@ -374,7 +374,7 @@ h1 { margin: 2px 0 0; font-size: 30px; font-weight: 750; letter-spacing: -0.02em
 /* ---------- Harmonika ---------- */
 .hm-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .hm-mode { margin: 0; padding: 0; }
-.hm-stage { --hm-dir: var(--accent); display: grid; grid-template-columns: 1fr 3fr; gap: 14px; }
+.hm-stage { --hm-dir: var(--accent); display: grid; grid-template-columns: 3fr 1fr; gap: 14px; }
 .is-pull .hm-stage, .is-pull .hm-bellows { --hm-dir: var(--sola); }
 .hm-stage, .hm-bellows, .hm-touch { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .hm-treble { display: flex; gap: 8px; }
@@ -416,15 +416,9 @@ h1 { margin: 2px 0 0; font-size: 30px; font-weight: 750; letter-spacing: -0.02em
 .hm-touch { height: 200px; display: grid; place-content: center; text-align: center; border-radius: var(--radius); background: var(--surface); border: 1px dashed var(--border-strong); color: var(--muted); }
 .hm-touch strong { font-size: 40px; color: var(--text); line-height: 1.2; }
 
-/* Širok zaslon: vrste ležijo vodoravno, zamaknjene kot na tipkovnici */
+/* Širok zaslon: ista postavitev, le večji gumbi */
 @media (min-width: 700px) {
-  .app:has(#view-harmonika.is-active) { max-width: 1000px; }
-  .hm-stage { grid-template-columns: 1fr; }
-  .hm-treble { flex-direction: column; }
-  .hm-row { flex-direction: row; align-items: center; gap: 8px; }
-  .hm-row__name { width: 40px; text-align: left; flex-shrink: 0; }
-  .hm-btn, .hm-bass .hm-btn { flex: 1; height: 60px; min-width: 0; flex-direction: column; gap: 3px; border-radius: 18px; }
-  .hm-treble .hm-row--n { padding-right: 48px; }
-  .hm-treble .hm-row--s { padding-left: 20px; padding-right: 28px; }
-  .hm-treble .hm-row--z { padding-left: 48px; }
+  .hm-treble { gap: 12px; }
+  .hm-btn b { font-size: 17px; }
+  .hm-btn small { font-size: 13px; }
 }

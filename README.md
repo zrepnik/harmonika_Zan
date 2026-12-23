@@ -31,13 +31,15 @@ Repository → **Settings → Pages** → *Source: Deploy from a branch* → izb
 
 | Del | Tipke (slovenska tipkovnica) |
 |---|---|
-| Notranja vrsta (As) | `Q` … `P` |
-| Srednja vrsta (Es) | `A` … `Č` |
-| Zunanja vrsta (B) | `Y` … `-` |
+| Prva, zunanja vrsta (B) | `Y` … `-` |
+| Druga, srednja vrsta (Es) | `A` … `Č` |
+| Tretja, notranja vrsta (As) | `Q` … `P` |
 | Basi in akordi | `1` … `6` |
 | Meh | preslednica (drži = razteg) |
 
 Načelo razporeda (tonika na stisk, dominanta na razteg, isti ton na 5. stopnji) je preverjeno, začetna oktava in število gumbov pa še ne. Pomožnih gumbov in dodatnih basov še ni.
+
+Na zaslonu so vrste od leve proti desni B, Es, As, nizki toni so zgoraj, visoki spodaj.
 
 Tone popraviš na vrhu `js/harmonika.js` v razdelku *RAZPORED*.
 
@@ -55,7 +57,7 @@ icons/                 – ikone
 
 ## Posodabljanje
 
-Po spremembi datotek povečaj `VERSION` v `sw.js` (npr. `repertoar-v3`), da telefon naloži novo različico.
+Po spremembi datotek povečaj `VERSION` v `sw.js` (npr. `repertoar-v4`), da telefon naloži novo različico.
 
 ## Format izvozne datoteke
 
