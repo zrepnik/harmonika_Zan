@@ -1,3 +1,0 @@
-numpy
-yt-dlp[default]
-deno

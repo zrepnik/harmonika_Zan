@@ -1,7 +1,6 @@
 /* ==========================================================
    Repertoar – branje podatkov iz YouTube linka
    Naslov in izvajalca dobimo iz javnega opisa videa (oEmbed).
-   Tonaliteto, tempo in MP3 pripravi domači strežnik (mapa server/).
    ========================================================== */
 (function (root) {
   'use strict';
@@ -66,11 +65,11 @@
       : { title: b, artist: a, categories };
   }
 
-  async function getJSON(url, options = {}, timeout = 10000) {
+  async function getJSON(url) {
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), timeout);
+    const timer = setTimeout(() => ctrl.abort(), 10000);
     try {
-      const res = await fetch(url, { ...options, signal: ctrl.signal });
+      const res = await fetch(url, { signal: ctrl.signal });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data.error) throw new Error(data.error || `Napaka ${res.status}`);
       return data;
@@ -80,13 +79,12 @@
   }
 
   /** Vrne { title, author_name } za video; poskusi več virov po vrsti. */
-  async function fetchVideoInfo(id, server) {
+  async function fetchVideoInfo(id) {
     const watch = encodeURIComponent(`https://www.youtube.com/watch?v=${id}`);
     const sources = [
       () => getJSON(`https://www.youtube.com/oembed?format=json&url=${watch}`),
       () => getJSON(`https://noembed.com/embed?url=${watch}`),
     ];
-    if (server) sources.unshift(() => server.json('info', id, 15000));
     let last;
     for (const load of sources) {
       try {
@@ -97,25 +95,7 @@
     throw last || new Error('Podatkov o videu ni bilo mogoče prebrati.');
   }
 
-  /** Odjemalec za domači strežnik. */
-  function createServer(baseUrl, token) {
-    const base = baseUrl.replace(/\/+$/, '');
-    const headers = { Authorization: `Bearer ${token}` };
-    const url = (path, id) => `${base}/api/${path}${id ? `?id=${encodeURIComponent(id)}` : ''}`;
-    return {
-      json: (path, id, timeout) => getJSON(url(path, id), { headers }, timeout),
-      async mp3(id) {
-        const res = await fetch(url('mp3', id), { headers });
-        if (!res.ok) {
-          const data = await res.json().catch(() => ({}));
-          throw new Error(data.error || `Napaka ${res.status}`);
-        }
-        return res.blob();
-      },
-    };
-  }
-
-  const api = { normKey, parseVideoTitle, fetchVideoInfo, createServer };
+  const api = { normKey, parseVideoTitle, fetchVideoInfo };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.RepertoarYT = api;
 })(typeof self !== 'undefined' ? self : this);

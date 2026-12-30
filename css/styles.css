@@ -383,3 +383,23 @@ h1 { margin: 2px 0 0; font-size: 30px; font-weight: 750; letter-spacing: -0.02em
 .tempo-tools { display: flex; gap: 6px; margin-top: 6px; }
 .tempo-tools button { flex: 1; min-height: 36px; padding: 0 8px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); font-size: 13px; font-weight: 600; touch-action: manipulation; }
 .info__row:has(.stepper) { align-items: center; }
+
+/* ---------- Posnetek in predvajalnik ---------- */
+.btn--file { cursor: pointer; position: relative; }
+.btn--file input { position: absolute; width: 1px; height: 1px; padding: 0; opacity: 0; pointer-events: none; }
+.btn--file:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.field label.btn--file { display: flex; margin: 0; color: var(--text); font-size: 15px; }
+.btn--file span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.actions-grid .btn--file { grid-column: 1 / -1; }
+.player { background: var(--bg); border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin-bottom: 14px; }
+.player__row { display: flex; align-items: center; gap: 12px; }
+.player__row input { flex: 1; min-width: 0; height: 40px; margin: 0; accent-color: var(--accent); }
+.player__row button { width: 40px; height: 40px; flex-shrink: 0; display: grid; place-items: center; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); font-size: 20px; touch-action: manipulation; }
+.player__row .player__play { width: 48px; height: 48px; border-radius: 50%; border: 0; background: var(--accent); color: var(--accent-ink); }
+.player__play svg { fill: currentColor; stroke: none; }
+.player__play:disabled { opacity: 0.5; }
+.player__time { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.player__label { display: flex; justify-content: space-between; margin-top: 12px; font-size: 14px; color: var(--muted); }
+.player__label strong { color: var(--text); font-size: 16px; }
+.player__links { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 14px; margin-top: 12px; }
+.player__links > * { padding: 6px 0; }

@@ -6,6 +6,9 @@ const ASSETS = [
   'index.html',
   'css/styles.css',
   'js/youtube.js',
+  'js/audio.js',
+  'js/analiza.js',
+  'js/vendor/signalsmith-stretch.js',
   'js/app.js',
   'manifest.webmanifest',
   'icons/icon.svg',
@@ -32,7 +35,7 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
 
   // Lastne datoteke: najprej omrežje (da dobiš posodobitve), ob napaki predpomnilnik
-  if (url.origin === location.origin && !url.pathname.startsWith('/api/')) {
+  if (url.origin === location.origin) {
     e.respondWith(
       fetch(req)
         .then((res) => {

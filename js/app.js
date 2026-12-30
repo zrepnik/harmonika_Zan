@@ -5,11 +5,11 @@
 (() => {
   'use strict';
 
-  const { normKey, parseVideoTitle, fetchVideoInfo, createServer } = window.RepertoarYT;
+  const { normKey, parseVideoTitle, fetchVideoInfo } = window.RepertoarYT;
+  const { storage: audioStore, analyze: analyzeAudio, createPlayer } = window.RepertoarAudio;
 
   const STORAGE_KEY = 'repertoar.songs.v1';
   const PREFS_KEY = 'repertoar.prefs.v1';
-  const SERVER_KEY = 'repertoar.server.v1'; // naslov in žeton; nista del izvoza
   const FILE_APP_ID = 'repertoar';
   const FILE_VERSION = 1;
 
@@ -23,6 +23,9 @@
   const KEYS = ['C', 'F', 'B', 'Es', 'As', 'Des', 'Ges', 'G', 'D', 'A', 'E', 'H'].map((k) => `${k}-dur`)
     .concat(['a', 'd', 'g', 'c', 'f', 'b', 'es', 'e', 'h', 'fis', 'cis', 'gis'].map((k) => `${k}-mol`));
   const TEMPO_MIN = 30, TEMPO_MAX = 300;
+  const SHIFT_MAX = 12;               // poltoni
+  const RATE_MIN = 0.5, RATE_MAX = 1.5; // hitrost predvajanja
+  const AUDIO_TYPES = 'audio/*,.mp3,.m4a,.wav';
   const SORTS = {
     title: 'Po naslovu (A–Ž)',
     artist: 'Po izvajalcu',
@@ -44,6 +47,8 @@
     lastRandomId: null,
     sheetOpen: false,
     pendingImport: null,
+    player: null,
+    audioIds: new Set(), // pesmi, ki imajo shranjen posnetek
   };
 
   /* ---------------- Pomožne ---------------- */
@@ -124,6 +129,23 @@
     return n >= TEMPO_MIN && n <= TEMPO_MAX ? n : null;
   }
 
+  const TONES = {
+    c: 0, his: 0, cis: 1, des: 1, d: 2, dis: 3, es: 3, e: 4, fes: 4, f: 5, eis: 5, fis: 6, ges: 6,
+    g: 7, gis: 8, as: 8, a: 9, b: 10, bb: 10, ais: 10, h: 11, ces: 11,
+  };
+  const MAJOR_NAMES = ['C', 'Des', 'D', 'Es', 'E', 'F', 'Ges', 'G', 'As', 'A', 'B', 'H'];
+  const MINOR_NAMES = ['c', 'cis', 'd', 'es', 'e', 'f', 'fis', 'g', 'gis', 'a', 'b', 'h'];
+  /** »B-dur« + 2 poltona = »C-dur«. Če tonalitete ne prepozna, vrne null. */
+  function transposeKey(key, shift) {
+    const m = String(key || '').trim().match(/^([a-h](?:is|es|s|b)?)(?:[\s-]*(dur|mol))?$/i);
+    const tone = m && TONES[m[1].toLowerCase()];
+    if (tone == null) return null;
+    const minor = m[2] ? m[2].toLowerCase() === 'mol' : m[1][0] === m[1][0].toLowerCase();
+    const i = (tone + shift + 120) % 12;
+    return minor ? `${MINOR_NAMES[i]}-mol` : `${MAJOR_NAMES[i]}-dur`;
+  }
+  function clamp(v, min, max) { return Math.min(max, Math.max(min, v)); }
+
   /** Kategorije so v polju genre ločene z vejico, npr. »polka, instrumental«. */
   function splitCategories(genre) {
     const seen = new Set();
@@ -157,6 +179,8 @@
       key: String(raw.key ?? '').trim().slice(0, 40),
       genre: String(raw.genre ?? '').trim().slice(0, 60),
       tempo: parseTempo(raw.tempo),
+      shift: clamp(Math.round(Number(raw.shift)) || 0, -SHIFT_MAX, SHIFT_MAX), // moja nastavitev pri vaji
+      rate: clamp(Number(raw.rate) || 1, RATE_MIN, RATE_MAX),
       status: STATUSES[raw.status] ? raw.status : 'znam',
       favorite: Boolean(raw.favorite),
       notes: String(raw.notes ?? '').slice(0, 5000),
@@ -193,8 +217,7 @@
     check: '<svg viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg>',
     close: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>',
     star: '<svg viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/></svg>',
-    download: '<svg viewBox="0 0 24 24"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></svg>',
-    wand: '<svg viewBox="0 0 24 24"><path d="m4 20 11-11M14 4v3M12.5 5.5h3M19 9v4M17 11h4M18 3v2M17 4h2"/></svg>',
+    pause: '<svg viewBox="0 0 24 24"><path d="M7 5h3v14H7zM14 5h3v14h-3z"/></svg>',
     edit: '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/></svg>',
     share: '<svg viewBox="0 0 24 24"><path d="M12 15V3m0 0-4 4m4-4 4 4M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></svg>',
     trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13M9 7V4h6v3"/></svg>',
@@ -347,6 +370,7 @@
   function openSheet(html, { onMount } = {}) {
     const sheet = $('#sheet');
     // Vsakič nov notranji element, da se poslušalci dogodkov ne nabirajo
+    stopPlayer();
     const content = $('#sheet-content');
     const inner = document.createElement('div');
     inner.innerHTML = html;
@@ -363,7 +387,13 @@
     if (onMount) onMount(inner);
   }
 
+  function stopPlayer() {
+    if (ui.player) ui.player.close();
+    ui.player = null;
+  }
+
   function hideSheet() {
+    stopPlayer();
     ui.sheetOpen = false;
     $('#sheet').hidden = true;
     $('#sheet-backdrop').hidden = true;
@@ -414,6 +444,7 @@
     if (!s) return;
     const id = youtubeId(s.youtube);
     const link = id ? ytWatch(id) : fixUrl(s.youtube);
+    const hasAudio = ui.audioIds.has(s.id);
 
     const rows = [
       ['Kje sem se naučil', SOURCES[s.source].label + (s.learnedNote ? ` – ${s.learnedNote}` : '')],
@@ -439,10 +470,11 @@
       <h2 class="detail__title">${esc(s.title)}</h2>
       <p class="detail__artist">${s.artist ? esc(s.artist) : '<span style="color:var(--faint)">Izvajalec ni vpisan</span>'}</p>
       <div class="detail__badges">${badges(s, { withStatus: false })}</div>
+      ${hasAudio ? playerHtml(s) : ''}
       <dl class="info">
         ${rows.map(([k, v]) => `<div class="info__row"><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}
         <div class="info__row">
-          <dt><label for="d-tempo">Tempo (BPM)</label></dt>
+          <dt><label for="d-tempo">Original tempo (BPM)</label></dt>
           <dd class="stepper">
             <button type="button" data-act="tempo" data-step="-1" aria-label="Počasneje">−</button>
             <input id="d-tempo" type="number" inputmode="numeric" min="${TEMPO_MIN}" max="${TEMPO_MAX}" value="${s.tempo ?? ''}" placeholder="–">
@@ -453,19 +485,23 @@
       ${s.notes ? `<div class="notes">${esc(s.notes)}</div>` : ''}
       <div class="actions-grid">
         ${link ? `<a class="btn btn--yt" href="${esc(link)}" target="_blank" rel="noopener">${ICON.yt} Odpri na YouTubu</a>` : ''}
-        ${id ? `<button class="btn btn--primary" data-act="download" style="grid-column:1/-1">${ICON.download} <span>Prenesi MP3</span></button>` : ''}
-        ${id && (!s.key || !s.tempo) ? `<button class="btn btn--ghost" data-act="analyze" style="grid-column:1/-1">${ICON.wand} <span>Prepoznaj tonaliteto in tempo</span></button>` : ''}
+        ${hasAudio ? '' : `<label class="btn btn--primary btn--file">${ICON.note} <span>Dodaj MP3 iz telefona</span><input type="file" accept="${AUDIO_TYPES}" data-audio></label>`}
         <button class="btn btn--ghost" data-act="edit">${ICON.edit} Uredi</button>
         <button class="btn btn--ghost" data-act="share">${ICON.share} Izvozi</button>
         <button class="btn btn--danger" data-act="delete" style="grid-column:1/-1">${ICON.trash} Izbriši pesem</button>
       </div>
     `, {
       onMount(root) {
+        if (hasAudio) mountPlayer(root, s.id);
+        $$('[data-audio]', root).forEach((input) => input.addEventListener('change', () => {
+          if (input.files[0]) addAudioFromDetail(root, s.id, input.files[0]);
+        }));
         const tempoInput = $('#d-tempo', root);
         const setTempo = (value) => {
-          const tempo = value === '' ? null : parseTempo(Math.min(TEMPO_MAX, Math.max(TEMPO_MIN, Number(value))));
+          const tempo = value === '' ? null : parseTempo(clamp(Number(value), TEMPO_MIN, TEMPO_MAX));
           tempoInput.value = tempo ?? '';
           updateSong(s.id, { tempo });
+          if (hasAudio) renderPlayerSettings(root, s.id);
         };
         tempoInput.addEventListener('change', () => setTempo(tempoInput.value));
         root.addEventListener('click', (e) => {
@@ -478,20 +514,27 @@
                 `<iframe src="https://www.youtube-nocookie.com/embed/${id}?autoplay=1&playsinline=1&rel=0" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen title="${esc(s.title)}"></iframe>`;
               break;
             }
-            case 'fav':
-              updateSong(s.id, { favorite: !s.favorite });
-              showDetail(s.id);
+            case 'fav': {
+              const favorite = !songs.find((x) => x.id === s.id).favorite;
+              updateSong(s.id, { favorite });
+              btn.classList.toggle('is-on', favorite);
               break;
+            }
             case 'tempo':
               setTempo(tempoInput.value === '' ? 120 : Number(tempoInput.value) + Number(btn.dataset.step));
               break;
-            case 'download': downloadMp3(s, id, btn); break;
-            case 'analyze': analyzeFromDetail(s.id, id, btn); break;
+            case 'remove-audio':
+              if (confirm('Odstranim posnetek iz aplikacije? Datoteka na telefonu ostane.')) {
+                removeAudio([s.id]);
+                showDetail(s.id);
+              }
+              break;
             case 'edit': showForm(s.id); break;
             case 'share': exportSongs(songs.filter((x) => x.id === s.id)); break;
             case 'delete':
               if (confirm(`Izbrišem pesem »${s.title}«?`)) {
                 songs = songs.filter((x) => x.id !== s.id);
+                removeAudio([s.id]);
                 saveSongs(); renderAll(); closeSheet();
                 toast('Pesem izbrisana');
               }
@@ -511,140 +554,140 @@
   }
 
   /* ==========================================================
-     DOMAČI STREŽNIK (MP3, tonaliteta, tempo)
+     POSNETEK (MP3) IN PREDVAJALNIK
      ========================================================== */
-  function getServer() {
-    const cfg = loadJSON(SERVER_KEY, null);
-    return cfg && cfg.url && cfg.token ? createServer(cfg.url, cfg.token) : null;
-  }
-
-  /** Vrne strežnik; če še ni nastavljen, odpre nastavitve. */
-  function requireServer() {
-    const server = getServer();
-    if (!server) {
-      showServerSettings();
-      toast('Najprej poveži domači strežnik');
-    }
-    return server;
-  }
-
-  // fetch ob nedosegljivem strežniku vrže TypeError z angleškim besedilom
-  const serverError = (err) => (err instanceof TypeError || err.name === 'AbortError'
-    ? 'Strežnik ni dosegljiv.' : err.message);
-
-  async function withBusyButton(btn, label, task) {
-    const text = $('span', btn);
-    const original = text.textContent;
-    btn.disabled = true;
-    text.textContent = label;
+  async function saveAudio(songId, file) {
     try {
-      return await task();
+      await audioStore.put(songId, file);
+      ui.audioIds.add(songId);
+      return true;
     } catch (err) {
-      toast(serverError(err));
-    } finally {
-      btn.disabled = false;
-      text.textContent = original;
+      console.error(err);
+      toast('Posnetka ni bilo mogoče shraniti – morda zmanjkuje prostora.');
+      return false;
+    }
+  }
+  function removeAudio(ids) {
+    for (const id of ids) {
+      if (ui.audioIds.delete(id)) audioStore.remove(id).catch(console.error);
     }
   }
 
-  function downloadMp3(song, videoId, btn) {
-    const server = requireServer();
-    if (!server) return;
-    withBusyButton(btn, 'Pripravljam MP3 …', async () => {
-      const blob = await server.mp3(videoId);
-      const name = [song.artist, song.title].filter(Boolean).join(' - ').replace(/[\\/:*?"<>|]+/g, ' ').trim();
-      saveBlob(blob, `${name}.mp3`);
-      toast('MP3 je prenesen');
-    });
-  }
-
-  // Ista pesem se analizira samo enkrat, tudi če se klic ponovi
-  const analyses = new Map();
-  function analyzeVideo(server, videoId) {
-    if (!analyses.has(videoId)) {
-      analyses.set(videoId, server.json('analyze', videoId, 360000).finally(() => analyses.delete(videoId)));
-    }
-    return analyses.get(videoId);
-  }
-
-  /** Rezultat vpiše v shranjeno pesem, a samo v polja, ki so še prazna. */
-  function fillFromAnalysis(song, result) {
+  /** Oceno vpiše v shranjeno pesem, a samo v polja, ki so še prazna. */
+  function fillFromAnalysis(songId, result) {
+    const song = songs.find((x) => x.id === songId);
+    if (!song) return;
     const patch = {};
-    if (!song.key && result.key) patch.key = result.key;
-    if (!song.tempo && parseTempo(result.tempo)) patch.tempo = parseTempo(result.tempo);
-    if (Object.keys(patch).length) updateSong(song.id, patch);
+    if (!song.key) patch.key = result.key;
+    if (!song.tempo) patch.tempo = parseTempo(result.tempo);
+    if (Object.keys(patch).length) updateSong(songId, patch);
   }
 
-  function analyzeFromDetail(songId, videoId, btn) {
-    const server = requireServer();
-    if (!server) return;
-    withBusyButton(btn, 'Analiziram posnetek …', async () => {
-      const result = await analyzeVideo(server, videoId);
-      const song = songs.find((x) => x.id === songId);
-      if (!song) return;
-      fillFromAnalysis(song, result);
-      if (btn.isConnected) showDetail(songId);
-      toast(`Ocena: ${result.key}, ${result.tempo} BPM`);
-    });
+  async function addAudioFromDetail(root, songId, file) {
+    toast('Berem posnetek …');
+    try {
+      const result = await analyzeAudio(file);
+      if (!songs.some((x) => x.id === songId) || !await saveAudio(songId, file)) return;
+      fillFromAnalysis(songId, result);
+      toast(`Ocena posnetka: ${result.key}, ${result.tempo} BPM`);
+      if (root.isConnected) showDetail(songId);
+    } catch (err) {
+      toast(err.message);
+    }
   }
 
-  function showServerSettings() {
-    const cfg = loadJSON(SERVER_KEY, null) || { url: '', token: '' };
-    openSheet(`
-      <div class="sheet__header">
-        <h2>Domači strežnik</h2>
-        <button class="icon-action" data-act="close" aria-label="Zapri">${ICON.close}</button>
-      </div>
-      <p style="color:var(--muted);margin:0 0 14px;font-size:15px">
-        Strežnik pripravi MP3 ter oceni tonaliteto in tempo. Navodila za zagon so v datoteki README.
-      </p>
-      <form id="server-form" novalidate autocomplete="off">
-        <div class="field">
-          <label for="s-url">Naslov</label>
-          <input id="s-url" type="url" inputmode="url" value="${esc(cfg.url)}" placeholder="https://streznik.primer.ts.net">
+  const formatTime = (sec) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
+
+  function playerHtml(s) {
+    return `
+      <div class="player">
+        <div class="player__row">
+          <button class="player__play" data-play aria-label="Predvajaj posnetek">${ICON.play}</button>
+          <input type="range" id="p-seek" min="0" max="1" step="0.1" value="0" aria-label="Položaj v posnetku" disabled>
+          <span class="player__time" id="p-time">0:00</span>
         </div>
-        <div class="field">
-          <label for="s-token">Žeton (REPERTOAR_TOKEN)</label>
-          <input id="s-token" type="password" value="${esc(cfg.token)}">
-          <div class="help" id="s-status" role="status">Shrani se samo na tej napravi.</div>
+        <div class="player__label"><span>Tonaliteta</span><strong id="p-key"></strong></div>
+        <div class="player__row">
+          <button data-shift="-1" aria-label="Pol tona nižje">−</button>
+          <input type="range" id="p-shift" min="${-SHIFT_MAX}" max="${SHIFT_MAX}" step="1" value="${s.shift}" aria-label="Tonaliteta v poltonih">
+          <button data-shift="1" aria-label="Pol tona višje">+</button>
         </div>
-        <div class="sheet__footer">
-          <button type="button" class="btn btn--ghost" data-act="close">Prekliči</button>
-          <button type="submit" class="btn btn--primary"><span>Poveži</span></button>
+        <div class="player__label"><span>Tempo</span><strong id="p-tempo"></strong></div>
+        <div class="player__row">
+          <button data-rate="-1" aria-label="Počasneje">−</button>
+          <input type="range" id="p-rate" min="${RATE_MIN * 100}" max="${RATE_MAX * 100}" step="1" value="${Math.round(s.rate * 100)}" aria-label="Hitrost v odstotkih">
+          <button data-rate="1" aria-label="Hitreje">+</button>
         </div>
-      </form>
-    `, {
-      onMount(root) {
-        root.addEventListener('click', (e) => {
-          if (e.target.closest('[data-act="close"]')) closeSheet();
-        });
-        $('#server-form', root).addEventListener('submit', async (e) => {
-          e.preventDefault();
-          const status = $('#s-status', root);
-          const url = $('#s-url', root).value.trim().replace(/\/+$/, '');
-          const token = $('#s-token', root).value.trim();
-          if (!url && !token) {
-            localStorage.removeItem(SERVER_KEY);
-            closeSheet();
-            return toast('Strežnik odstranjen');
-          }
-          const fail = (msg) => { status.className = 'error'; status.textContent = msg; };
-          if (!/^https?:\/\//i.test(url)) return fail('Naslov naj se začne s https:// ali http://');
-          if (location.protocol === 'https:' && /^http:/i.test(url)) {
-            return fail('Ta stran teče prek https, zato mora biti tudi strežnik na https. Glej README.');
-          }
-          status.className = 'help';
-          status.textContent = 'Preverjam povezavo …';
-          try {
-            await createServer(url, token).json('ping');
-            localStorage.setItem(SERVER_KEY, JSON.stringify({ url, token }));
-            if (root.isConnected) closeSheet();
-            toast('Strežnik je povezan');
-          } catch (err) {
-            fail(serverError(err));
-          }
-        });
+        <div class="player__links">
+          <button class="link-btn" data-reset>Ponastavi na original</button>
+          <label class="link-btn btn--file">Zamenjaj MP3<input type="file" accept="${AUDIO_TYPES}" data-audio></label>
+          <button class="link-btn" data-act="remove-audio">Odstrani</button>
+        </div>
+      </div>`;
+  }
+
+  const readPlayerSettings = (root) => ({
+    shift: Number($('#p-shift', root).value),
+    rate: Number($('#p-rate', root).value) / 100,
+  });
+
+  function renderPlayerSettings(root, songId) {
+    const s = songs.find((x) => x.id === songId);
+    const { shift, rate } = readPlayerSettings(root);
+    const steps = shift > 0 ? `+${shift}` : String(shift).replace('-', '−');
+    const key = transposeKey(s.key, shift);
+    const percent = `${Math.round(rate * 100)} %`;
+    $('#p-key', root).textContent = key ? `${key}${shift ? ` (${steps})` : ''}` : `${steps} poltonov`;
+    $('#p-tempo', root).textContent = s.tempo ? `${Math.round(s.tempo * rate)} BPM (${percent})` : percent;
+  }
+
+  function mountPlayer(root, songId) {
+    const song = songs.find((x) => x.id === songId);
+    const seek = $('#p-seek', root), playBtn = $('[data-play]', root);
+    let seeking = false;
+
+    const player = createPlayer(() => audioStore.get(songId), {
+      semitones: song.shift,
+      rate: song.rate,
+      onUpdate({ time, duration, playing }) {
+        playBtn.innerHTML = playing ? ICON.pause : ICON.play;
+        playBtn.setAttribute('aria-label', playing ? 'Premor' : 'Predvajaj posnetek');
+        seek.disabled = false;
+        seek.max = duration;
+        if (!seeking) seek.value = time;
+        $('#p-time', root).textContent = `${formatTime(time)} / ${formatTime(duration)}`;
       },
+    });
+    ui.player = player;
+
+    const apply = (save) => {
+      const { shift, rate } = readPlayerSettings(root);
+      player.set({ semitones: shift, rate });
+      renderPlayerSettings(root, songId);
+      if (save) updateSong(songId, { shift, rate });
+    };
+    renderPlayerSettings(root, songId);
+
+    playBtn.addEventListener('click', async () => {
+      playBtn.disabled = true;
+      try { await player.toggle(); } catch (err) { toast(err.message); }
+      playBtn.disabled = false;
+    });
+    seek.addEventListener('input', () => { seeking = true; });
+    seek.addEventListener('change', () => { seeking = false; player.seek(Number(seek.value)); });
+    for (const name of ['shift', 'rate']) {
+      const slider = $(`#p-${name}`, root);
+      slider.addEventListener('input', () => apply(false));
+      slider.addEventListener('change', () => apply(true));
+      $$(`[data-${name}]`, root).forEach((b) => b.addEventListener('click', () => {
+        slider.value = Number(slider.value) + Number(b.dataset[name]);
+        apply(true);
+      }));
+    }
+    $('[data-reset]', root).addEventListener('click', () => {
+      $('#p-shift', root).value = 0;
+      $('#p-rate', root).value = 100;
+      apply(true);
     });
   }
 
@@ -676,6 +719,14 @@
           <label for="f-yt">YouTube link</label>
           <input id="f-yt" name="youtube" type="url" inputmode="url" maxlength="500" value="${esc(s.youtube)}" placeholder="https://youtu.be/…">
           <div class="help" id="yt-help" role="status">${YT_HELP}</div>
+        </div>
+        <div class="field">
+          <span class="label">Posnetek (MP3)</span>
+          <label class="btn btn--ghost btn--block btn--file">
+            ${ICON.note} <span id="audio-name">${editing && ui.audioIds.has(editing.id) ? 'Zamenjaj MP3' : 'Izberi MP3 iz telefona'}</span>
+            <input type="file" accept="${AUDIO_TYPES}" id="f-audio">
+          </label>
+          <div class="help" id="audio-help" role="status">Iz posnetka se ocenita tonaliteta in tempo, pri vaji pa ju lahko spreminjaš.</div>
         </div>
         <div class="field">
           <label for="f-title">Naslov *</label>
@@ -794,47 +845,57 @@
 
         let currentId = null;
         async function loadFromLink(id) {
-          const server = getServer();
           const stale = () => currentId !== id || !root.isConnected;
 
-          // Analiza traja dlje; če je obrazec medtem že shranjen, dopolni shranjeno pesem
-          const needsAnalysis = server && (!editing || !s.key || !s.tempo);
-          const analysis = needsAnalysis && analyzeVideo(server, id).then((r) => {
-            if (!stale()) {
-              autofill($('#f-key', root), r.key);
-              autofill(tempoInput, parseTempo(r.tempo));
-            } else if (!root.isConnected) {
-              songs.filter((x) => youtubeId(x.youtube) === id).forEach((x) => fillFromAnalysis(x, r));
-            }
-          });
-          if (analysis) analysis.catch(() => {}); // napako pokažemo spodaj, če je obrazec še odprt
-
           setHelp('Berem podatke …');
-          let message = '✓ Naslov in izvajalec prebrana – preveri, ali se ujemata.';
-          let failed = false;
           try {
-            const info = await fetchVideoInfo(id, server);
+            const info = await fetchVideoInfo(id);
             if (stale()) return;
             const parsed = parseVideoTitle(info.title, info.author_name, artists);
             autofill($('#f-title', root), parsed.title);
             autofill($('#f-artist', root), parsed.artist);
             autofill(genreInput, parsed.categories.join(', '));
             updateChips();
+            setHelp('✓ Naslov in izvajalec prebrana – preveri, ali se ujemata.');
           } catch {
-            if (stale()) return;
-            failed = true;
-            message = 'Podatkov o videu ni bilo mogoče prebrati, vpiši jih ročno.';
-          }
-          if (!analysis) return setHelp(message, failed);
-
-          setHelp(`${message} Določam še tonaliteto in tempo …`, failed);
-          try {
-            await analysis;
-            if (!stale()) setHelp(`${message} Tonaliteta in tempo sta ocenjena iz posnetka.`, failed);
-          } catch (err) {
-            if (!stale()) setHelp(`${message} Tonalitete in tempa ni bilo mogoče določiti: ${serverError(err)}`, true);
+            if (!stale()) setHelp('Podatkov o videu ni bilo mogoče prebrati, vpiši jih ročno.', true);
           }
         }
+
+        /* Posnetek: analiza lahko še teče, ko je pesem že shranjena, zato takrat dopolni njo. */
+        let audioFile = null;
+        let savedId = null;
+        $('#f-audio', root).addEventListener('change', async (e) => {
+          const file = e.target.files[0];
+          if (!file) return;
+          const help = $('#audio-help', root);
+          const setAudioHelp = (text, isError) => {
+            help.className = isError ? 'error' : 'help';
+            help.textContent = text;
+          };
+          audioFile = file;
+          $('#audio-name', root).textContent = file.name;
+          setAudioHelp('Določam tonaliteto in tempo …');
+
+          // Brez linka naslov in izvajalca preberemo iz imena datoteke
+          if (!currentId) {
+            const parsed = parseVideoTitle(file.name.replace(/\.\w{2,4}$/, '').replace(/_/g, ' '), '', artists);
+            autofill($('#f-title', root), parsed.title);
+            autofill($('#f-artist', root), parsed.artist);
+            autofill(genreInput, parsed.categories.join(', '));
+            updateChips();
+          }
+          try {
+            const result = await analyzeAudio(file);
+            if (audioFile !== file) return;
+            if (savedId) return fillFromAnalysis(savedId, result);
+            autofill($('#f-key', root), result.key);
+            autofill(tempoInput, parseTempo(result.tempo));
+            setAudioHelp(`✓ Ocena posnetka: ${result.key}, ${result.tempo} BPM. Preveri na posluh.`);
+          } catch (err) {
+            if (audioFile === file) setAudioHelp(err.message, true);
+          }
+        });
 
         let linkTimer;
         ytInput.addEventListener('input', () => {
@@ -850,7 +911,7 @@
         root.addEventListener('click', (e) => {
           if (e.target.closest('[data-act="close"]')) closeSheet();
         });
-        form.addEventListener('submit', (e) => {
+        form.addEventListener('submit', async (e) => {
           e.preventDefault();
           const fd = new FormData(form);
           const data = {
@@ -874,15 +935,19 @@
             return;
           }
           if (editing) {
+            savedId = editing.id;
             updateSong(editing.id, data);
+            if (audioFile) await saveAudio(editing.id, audioFile);
             showDetail(editing.id);
             toast('Spremembe shranjene');
           } else {
             const dupe = songs.find((x) => dupeKey(x) === dupeKey(data));
             if (dupe && !confirm(`Pesem »${dupe.title}« že imaš. Jo vseeno dodam?`)) return;
-            songs.push(normalizeSong({ ...data, id: uid(), createdAt: Date.now() }));
+            savedId = uid();
+            songs.push(normalizeSong({ ...data, id: savedId, createdAt: Date.now() }));
             saveSongs(); renderAll(); closeSheet();
             toast('Pesem dodana');
+            if (audioFile) await saveAudio(savedId, audioFile);
           }
         });
         if (!editing) setTimeout(() => ytInput.focus(), 300);
@@ -1272,7 +1337,6 @@
   function runAction(action) {
     switch (action) {
       case 'add': showForm(); break;
-      case 'server': showServerSettings(); break;
       case 'import-text': showImportText(); break;
       case 'import-json': $('#json-file').click(); break;
       case 'select-mode':
@@ -1289,6 +1353,8 @@
         if (!songs.length) return toast('Seznam je že prazen.');
         if (confirm(`Res izbrišem vseh ${songsWord(songs.length)}? Priporočam, da prej narediš varnostno kopijo.`)) {
           songs = []; saveSongs(); renderAll();
+          ui.audioIds.clear();
+          audioStore.clear().catch(console.error);
           toast('Vse pesmi izbrisane');
         }
         break;
@@ -1375,6 +1441,7 @@
       if (!n) return;
       if (!confirm(`Izbrišem ${songsWord(n)}?`)) return;
       songs = songs.filter((s) => !ui.selected.has(s.id));
+      removeAudio([...ui.selected]);
       saveSongs();
       setSelecting(false);
       renderAll();
@@ -1421,6 +1488,7 @@
      ========================================================== */
   bindEvents();
   renderAll();
+  audioStore.ids().then((ids) => { ui.audioIds = new Set(ids); }).catch(console.error);
 
   // Prosi brskalnik, naj podatkov ne briše samodejno
   if (navigator.storage && navigator.storage.persist) {

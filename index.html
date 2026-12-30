@@ -131,14 +131,6 @@
 
       <div class="stats" id="stats"></div>
 
-      <h2 class="section-title">Nastavitve</h2>
-      <div class="menu">
-        <button class="menu__item" data-action="server">
-          <span class="menu__icon"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg></span>
-          <span><strong>Domači strežnik</strong><small>Za prenos MP3 in branje tonalitete ter tempa</small></span>
-        </button>
-      </div>
-
       <h2 class="section-title">Uvoz in izvoz</h2>
       <div class="menu">
         <button class="menu__item" data-action="import-json">
@@ -163,7 +155,7 @@
         </button>
       </div>
       <input type="file" id="json-file" accept="application/json,.json,.txt" hidden>
-      <p class="footnote">Pesmi so shranjene samo na tem telefonu. Občasno naredi varnostno kopijo.</p>
+      <p class="footnote">Pesmi so shranjene samo na tem telefonu. Občasno naredi varnostno kopijo; posnetki MP3 niso del nje.</p>
     </section>
 
     <!-- ============ NAVIGACIJA ============ -->
@@ -193,6 +185,8 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="js/youtube.js"></script>
+  <script src="js/vendor/signalsmith-stretch.js"></script>
+  <script src="js/audio.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
