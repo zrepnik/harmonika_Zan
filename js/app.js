@@ -5,8 +5,11 @@
 (() => {
   'use strict';
 
+  const { normKey, parseVideoTitle, fetchVideoInfo, createServer } = window.RepertoarYT;
+
   const STORAGE_KEY = 'repertoar.songs.v1';
   const PREFS_KEY = 'repertoar.prefs.v1';
+  const SERVER_KEY = 'repertoar.server.v1'; // naslov in žeton; nista del izvoza
   const FILE_APP_ID = 'repertoar';
   const FILE_VERSION = 1;
 
@@ -16,6 +19,10 @@
     drugo: { label: 'Drugo', short: 'Drugo', color: 'var(--drugo)' },
   };
   const STATUSES = { znam: 'Znam', ucim: 'Se učim' };
+  const CATEGORIES = ['polka', 'valček', 'instrumental', 'koračnica', 'ljudska', 'zabavna'];
+  const KEYS = ['C', 'F', 'B', 'Es', 'As', 'Des', 'Ges', 'G', 'D', 'A', 'E', 'H'].map((k) => `${k}-dur`)
+    .concat(['a', 'd', 'g', 'c', 'f', 'b', 'es', 'e', 'h', 'fis', 'cis', 'gis'].map((k) => `${k}-mol`));
+  const TEMPO_MIN = 30, TEMPO_MAX = 300;
   const SORTS = {
     title: 'Po naslovu (A–Ž)',
     artist: 'Po izvajalcu',
@@ -31,6 +38,7 @@
   const ui = {
     query: '',
     filter: 'all',
+    category: '',
     selecting: false,
     selected: new Set(),
     lastRandomId: null,
@@ -77,14 +85,6 @@
     })[c]);
   }
 
-  function normKey(s) {
-    return String(s || '')
-      .toLowerCase()
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .replace(/[^a-z0-9]+/g, ' ')
-      .trim();
-  }
   const dupeKey = (s) => normKey(s.title) + '|' + normKey(s.artist);
 
   function slugify(s) {
@@ -118,6 +118,28 @@
     return /^https?:\/\//i.test(s) ? s : 'https://' + s;
   }
 
+  /** Tempo v BPM ali null, če ni vpisan oz. ni smiseln. */
+  function parseTempo(v) {
+    const n = Math.round(Number(v));
+    return n >= TEMPO_MIN && n <= TEMPO_MAX ? n : null;
+  }
+
+  /** Kategorije so v polju genre ločene z vejico, npr. »polka, instrumental«. */
+  function splitCategories(genre) {
+    const seen = new Set();
+    return String(genre || '').split(',').map((c) => c.trim()).filter((c) => {
+      const k = normKey(c);
+      return k && !seen.has(k) && seen.add(k);
+    });
+  }
+  /** Vse uporabljene kategorije, najprej privzete. */
+  function usedCategories() {
+    const used = splitCategories(songs.map((s) => s.genre).join(','));
+    const isDefault = (c) => CATEGORIES.some((d) => normKey(d) === normKey(c));
+    return CATEGORIES.filter((d) => used.some((c) => normKey(c) === normKey(d)))
+      .concat(used.filter((c) => !isDefault(c)).sort(collator.compare));
+  }
+
   /** Poskrbi, da ima pesem vsa polja in pravilne tipe (tudi za uvoz). */
   function normalizeSong(raw) {
     if (!raw || typeof raw !== 'object') return null;
@@ -134,6 +156,7 @@
       learnedNote: String(raw.learnedNote ?? '').trim().slice(0, 200),
       key: String(raw.key ?? '').trim().slice(0, 40),
       genre: String(raw.genre ?? '').trim().slice(0, 60),
+      tempo: parseTempo(raw.tempo),
       status: STATUSES[raw.status] ? raw.status : 'znam',
       favorite: Boolean(raw.favorite),
       notes: String(raw.notes ?? '').slice(0, 5000),
@@ -170,6 +193,8 @@
     check: '<svg viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg>',
     close: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>',
     star: '<svg viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/></svg>',
+    download: '<svg viewBox="0 0 24 24"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></svg>',
+    wand: '<svg viewBox="0 0 24 24"><path d="m4 20 11-11M14 4v3M12.5 5.5h3M19 9v4M17 11h4M18 3v2M17 4h2"/></svg>',
     edit: '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/></svg>',
     share: '<svg viewBox="0 0 24 24"><path d="M12 15V3m0 0-4 4m4-4 4 4M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></svg>',
     trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13M9 7V4h6v3"/></svg>',
@@ -179,7 +204,8 @@
   };
 
   function badges(song, { withStatus = true } = {}) {
-    let html = `<span class="badge badge--${song.source}">${esc(SOURCES[song.source].label)}</span>`;
+    let html = splitCategories(song.genre).map((c) => `<span class="badge badge--plain">${esc(c)}</span>`).join('');
+    html += `<span class="badge badge--${song.source}">${esc(SOURCES[song.source].label)}</span>`;
     if (withStatus && song.status === 'ucim') html += `<span class="badge badge--ucim">Se učim</span>`;
     return html;
   }
@@ -195,6 +221,7 @@
         case 'ucim': if (s.status !== 'ucim') return false; break;
         case 'fav': if (!s.favorite) return false; break;
       }
+      if (ui.category && !splitCategories(s.genre).some((c) => normKey(c) === ui.category)) return false;
       if (!q) return true;
       const hay = normKey([s.title, s.artist, s.key, s.genre, s.learnedNote, s.notes].join(' '));
       return q.split(' ').every((w) => hay.includes(w));
@@ -231,7 +258,19 @@
     }
   }
 
+  function renderCategoryChips() {
+    const cats = usedCategories();
+    if (!cats.some((c) => normKey(c) === ui.category)) ui.category = '';
+    const el = $('#category-chips');
+    el.hidden = cats.length === 0;
+    el.innerHTML = cats.map((c) => {
+      const active = normKey(c) === ui.category;
+      return `<button class="chip chip--small${active ? ' is-active' : ''}" data-category="${esc(normKey(c))}" aria-pressed="${active}">${esc(c)}</button>`;
+    }).join('');
+  }
+
   function renderList() {
+    renderCategoryChips();
     const list = filteredSongs();
     const listEl = $('#song-list');
     $('#song-count').textContent = songs.length;
@@ -254,6 +293,7 @@
       const meta = [];
       if (s.artist) meta.push(`<span>${esc(s.artist)}</span>`);
       if (s.key) meta.push(`<span>${esc(s.key)}</span>`);
+      if (s.tempo) meta.push(`<span>${s.tempo} BPM</span>`);
       const metaHtml = meta.join('<span class="sep">·</span>');
       const badgeHtml = badges(s);
       const selected = ui.selected.has(s.id);
@@ -378,8 +418,8 @@
     const rows = [
       ['Kje sem se naučil', SOURCES[s.source].label + (s.learnedNote ? ` – ${s.learnedNote}` : '')],
       ['Status', STATUSES[s.status]],
-      s.key && ['Tonaliteta', s.key],
-      s.genre && ['Zvrst', s.genre],
+      ['Original tonaliteta', s.key || 'Ni vpisana'],
+      s.genre && ['Kategorija', splitCategories(s.genre).join(', ')],
       ['Dodano', formatDate(s.createdAt)],
     ].filter(Boolean);
 
@@ -401,16 +441,33 @@
       <div class="detail__badges">${badges(s, { withStatus: false })}</div>
       <dl class="info">
         ${rows.map(([k, v]) => `<div class="info__row"><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}
+        <div class="info__row">
+          <dt><label for="d-tempo">Tempo (BPM)</label></dt>
+          <dd class="stepper">
+            <button type="button" data-act="tempo" data-step="-1" aria-label="Počasneje">−</button>
+            <input id="d-tempo" type="number" inputmode="numeric" min="${TEMPO_MIN}" max="${TEMPO_MAX}" value="${s.tempo ?? ''}" placeholder="–">
+            <button type="button" data-act="tempo" data-step="1" aria-label="Hitreje">+</button>
+          </dd>
+        </div>
       </dl>
       ${s.notes ? `<div class="notes">${esc(s.notes)}</div>` : ''}
       <div class="actions-grid">
         ${link ? `<a class="btn btn--yt" href="${esc(link)}" target="_blank" rel="noopener">${ICON.yt} Odpri na YouTubu</a>` : ''}
+        ${id ? `<button class="btn btn--primary" data-act="download" style="grid-column:1/-1">${ICON.download} <span>Prenesi MP3</span></button>` : ''}
+        ${id && (!s.key || !s.tempo) ? `<button class="btn btn--ghost" data-act="analyze" style="grid-column:1/-1">${ICON.wand} <span>Prepoznaj tonaliteto in tempo</span></button>` : ''}
         <button class="btn btn--ghost" data-act="edit">${ICON.edit} Uredi</button>
         <button class="btn btn--ghost" data-act="share">${ICON.share} Izvozi</button>
         <button class="btn btn--danger" data-act="delete" style="grid-column:1/-1">${ICON.trash} Izbriši pesem</button>
       </div>
     `, {
       onMount(root) {
+        const tempoInput = $('#d-tempo', root);
+        const setTempo = (value) => {
+          const tempo = value === '' ? null : parseTempo(Math.min(TEMPO_MAX, Math.max(TEMPO_MIN, Number(value))));
+          tempoInput.value = tempo ?? '';
+          updateSong(s.id, { tempo });
+        };
+        tempoInput.addEventListener('change', () => setTempo(tempoInput.value));
         root.addEventListener('click', (e) => {
           const btn = e.target.closest('[data-act]');
           if (!btn) return;
@@ -425,8 +482,13 @@
               updateSong(s.id, { favorite: !s.favorite });
               showDetail(s.id);
               break;
+            case 'tempo':
+              setTempo(tempoInput.value === '' ? 120 : Number(tempoInput.value) + Number(btn.dataset.step));
+              break;
+            case 'download': downloadMp3(s, id, btn); break;
+            case 'analyze': analyzeFromDetail(s.id, id, btn); break;
             case 'edit': showForm(s.id); break;
-            case 'share': exportSongs([s]); break;
+            case 'share': exportSongs(songs.filter((x) => x.id === s.id)); break;
             case 'delete':
               if (confirm(`Izbrišem pesem »${s.title}«?`)) {
                 songs = songs.filter((x) => x.id !== s.id);
@@ -449,11 +511,151 @@
   }
 
   /* ==========================================================
+     DOMAČI STREŽNIK (MP3, tonaliteta, tempo)
+     ========================================================== */
+  function getServer() {
+    const cfg = loadJSON(SERVER_KEY, null);
+    return cfg && cfg.url && cfg.token ? createServer(cfg.url, cfg.token) : null;
+  }
+
+  /** Vrne strežnik; če še ni nastavljen, odpre nastavitve. */
+  function requireServer() {
+    const server = getServer();
+    if (!server) {
+      showServerSettings();
+      toast('Najprej poveži domači strežnik');
+    }
+    return server;
+  }
+
+  // fetch ob nedosegljivem strežniku vrže TypeError z angleškim besedilom
+  const serverError = (err) => (err instanceof TypeError || err.name === 'AbortError'
+    ? 'Strežnik ni dosegljiv.' : err.message);
+
+  async function withBusyButton(btn, label, task) {
+    const text = $('span', btn);
+    const original = text.textContent;
+    btn.disabled = true;
+    text.textContent = label;
+    try {
+      return await task();
+    } catch (err) {
+      toast(serverError(err));
+    } finally {
+      btn.disabled = false;
+      text.textContent = original;
+    }
+  }
+
+  function downloadMp3(song, videoId, btn) {
+    const server = requireServer();
+    if (!server) return;
+    withBusyButton(btn, 'Pripravljam MP3 …', async () => {
+      const blob = await server.mp3(videoId);
+      const name = [song.artist, song.title].filter(Boolean).join(' - ').replace(/[\\/:*?"<>|]+/g, ' ').trim();
+      saveBlob(blob, `${name}.mp3`);
+      toast('MP3 je prenesen');
+    });
+  }
+
+  // Ista pesem se analizira samo enkrat, tudi če se klic ponovi
+  const analyses = new Map();
+  function analyzeVideo(server, videoId) {
+    if (!analyses.has(videoId)) {
+      analyses.set(videoId, server.json('analyze', videoId, 360000).finally(() => analyses.delete(videoId)));
+    }
+    return analyses.get(videoId);
+  }
+
+  /** Rezultat vpiše v shranjeno pesem, a samo v polja, ki so še prazna. */
+  function fillFromAnalysis(song, result) {
+    const patch = {};
+    if (!song.key && result.key) patch.key = result.key;
+    if (!song.tempo && parseTempo(result.tempo)) patch.tempo = parseTempo(result.tempo);
+    if (Object.keys(patch).length) updateSong(song.id, patch);
+  }
+
+  function analyzeFromDetail(songId, videoId, btn) {
+    const server = requireServer();
+    if (!server) return;
+    withBusyButton(btn, 'Analiziram posnetek …', async () => {
+      const result = await analyzeVideo(server, videoId);
+      const song = songs.find((x) => x.id === songId);
+      if (!song) return;
+      fillFromAnalysis(song, result);
+      if (btn.isConnected) showDetail(songId);
+      toast(`Ocena: ${result.key}, ${result.tempo} BPM`);
+    });
+  }
+
+  function showServerSettings() {
+    const cfg = loadJSON(SERVER_KEY, null) || { url: '', token: '' };
+    openSheet(`
+      <div class="sheet__header">
+        <h2>Domači strežnik</h2>
+        <button class="icon-action" data-act="close" aria-label="Zapri">${ICON.close}</button>
+      </div>
+      <p style="color:var(--muted);margin:0 0 14px;font-size:15px">
+        Strežnik pripravi MP3 ter oceni tonaliteto in tempo. Navodila za zagon so v datoteki README.
+      </p>
+      <form id="server-form" novalidate autocomplete="off">
+        <div class="field">
+          <label for="s-url">Naslov</label>
+          <input id="s-url" type="url" inputmode="url" value="${esc(cfg.url)}" placeholder="https://streznik.primer.ts.net">
+        </div>
+        <div class="field">
+          <label for="s-token">Žeton (REPERTOAR_TOKEN)</label>
+          <input id="s-token" type="password" value="${esc(cfg.token)}">
+          <div class="help" id="s-status" role="status">Shrani se samo na tej napravi.</div>
+        </div>
+        <div class="sheet__footer">
+          <button type="button" class="btn btn--ghost" data-act="close">Prekliči</button>
+          <button type="submit" class="btn btn--primary"><span>Poveži</span></button>
+        </div>
+      </form>
+    `, {
+      onMount(root) {
+        root.addEventListener('click', (e) => {
+          if (e.target.closest('[data-act="close"]')) closeSheet();
+        });
+        $('#server-form', root).addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const status = $('#s-status', root);
+          const url = $('#s-url', root).value.trim().replace(/\/+$/, '');
+          const token = $('#s-token', root).value.trim();
+          if (!url && !token) {
+            localStorage.removeItem(SERVER_KEY);
+            closeSheet();
+            return toast('Strežnik odstranjen');
+          }
+          const fail = (msg) => { status.className = 'error'; status.textContent = msg; };
+          if (!/^https?:\/\//i.test(url)) return fail('Naslov naj se začne s https:// ali http://');
+          if (location.protocol === 'https:' && /^http:/i.test(url)) {
+            return fail('Ta stran teče prek https, zato mora biti tudi strežnik na https. Glej README.');
+          }
+          status.className = 'help';
+          status.textContent = 'Preverjam povezavo …';
+          try {
+            await createServer(url, token).json('ping');
+            localStorage.setItem(SERVER_KEY, JSON.stringify({ url, token }));
+            if (root.isConnected) closeSheet();
+            toast('Strežnik je povezan');
+          } catch (err) {
+            fail(serverError(err));
+          }
+        });
+      },
+    });
+  }
+
+  /* ==========================================================
      OBRAZEC (dodaj / uredi)
      ========================================================== */
+  const YT_HELP = 'Prilepi link in podatki se izpolnijo sami.';
+
   function showForm(songId) {
     const editing = songId ? songs.find((x) => x.id === songId) : null;
-    const s = editing || { title: '', artist: '', youtube: '', source: 'sola', learnedNote: '', key: '', genre: '', status: 'znam', favorite: false, notes: '' };
+    const s = editing || { title: '', artist: '', youtube: '', source: 'sola', learnedNote: '', key: '', tempo: null, genre: '', status: 'znam', favorite: false, notes: '' };
     const seg = (name, options, value) => `
       <div class="segmented" role="radiogroup">
         ${Object.entries(options).map(([k, v]) => `
@@ -461,7 +663,7 @@
           <label for="${name}-${k}">${esc(typeof v === 'string' ? v : v.short)}</label>`).join('')}
       </div>`;
 
-    const genres = [...new Set(songs.map((x) => x.genre).filter(Boolean))].sort(collator.compare);
+    const categories = [...new Set([...CATEGORIES, ...usedCategories()])];
     const artists = [...new Set(songs.map((x) => x.artist).filter(Boolean))].sort(collator.compare);
 
     openSheet(`
@@ -470,6 +672,11 @@
         <button class="icon-action" data-act="close" aria-label="Zapri">${ICON.close}</button>
       </div>
       <form id="song-form" novalidate autocomplete="off">
+        <div class="field">
+          <label for="f-yt">YouTube link</label>
+          <input id="f-yt" name="youtube" type="url" inputmode="url" maxlength="500" value="${esc(s.youtube)}" placeholder="https://youtu.be/…">
+          <div class="help" id="yt-help" role="status">${YT_HELP}</div>
+        </div>
         <div class="field">
           <label for="f-title">Naslov *</label>
           <input id="f-title" name="title" required maxlength="200" value="${esc(s.title)}" placeholder="npr. Na Golici" enterkeyhint="next">
@@ -480,9 +687,27 @@
           <datalist id="artist-list">${artists.map((a) => `<option value="${esc(a)}">`).join('')}</datalist>
         </div>
         <div class="field">
-          <label for="f-yt">YouTube link</label>
-          <input id="f-yt" name="youtube" type="url" inputmode="url" maxlength="500" value="${esc(s.youtube)}" placeholder="https://youtu.be/…">
-          <div class="help" id="yt-help">Prilepi link do posnetka, da ga lahko predvajaš direktno iz aplikacije.</div>
+          <label for="f-genre">Kategorija</label>
+          <div class="chips chips--wrap" id="genre-chips">
+            ${categories.map((c) => `<button type="button" class="chip chip--small" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}
+          </div>
+          <input id="f-genre" name="genre" maxlength="60" value="${esc(s.genre)}" placeholder="Izberi zgoraj ali vpiši svojo">
+        </div>
+        <div class="row">
+          <div class="field">
+            <label for="f-key">Original tonaliteta</label>
+            <input id="f-key" name="key" maxlength="40" value="${esc(s.key)}" placeholder="npr. B-dur" list="key-list">
+            <datalist id="key-list">${KEYS.map((k) => `<option value="${k}">`).join('')}</datalist>
+          </div>
+          <div class="field">
+            <label for="f-tempo">Tempo (BPM)</label>
+            <input id="f-tempo" name="tempo" type="number" inputmode="numeric" min="${TEMPO_MIN}" max="${TEMPO_MAX}" value="${s.tempo ?? ''}" placeholder="npr. 120">
+            <div class="tempo-tools">
+              <button type="button" data-tempo="tap">Tapkaj</button>
+              <button type="button" data-tempo="half" aria-label="Razpolovi tempo">÷2</button>
+              <button type="button" data-tempo="double" aria-label="Podvoji tempo">×2</button>
+            </div>
+          </div>
         </div>
         <div class="field">
           <span class="label">Kje sem se naučil</span>
@@ -495,17 +720,6 @@
         <div class="field">
           <span class="label">Status</span>
           ${seg('status', STATUSES, s.status)}
-        </div>
-        <div class="row">
-          <div class="field">
-            <label for="f-key">Tonaliteta</label>
-            <input id="f-key" name="key" maxlength="40" value="${esc(s.key)}" placeholder="npr. B-dur">
-          </div>
-          <div class="field">
-            <label for="f-genre">Zvrst</label>
-            <input id="f-genre" name="genre" maxlength="60" value="${esc(s.genre)}" placeholder="npr. polka" list="genre-list">
-            <datalist id="genre-list">${['polka', 'valček', 'koračnica', 'ljudska', 'zabavna', ...genres].filter((v, i, a) => a.indexOf(v) === i).map((g) => `<option value="${esc(g)}">`).join('')}</datalist>
-          </div>
         </div>
         <div class="field">
           <label for="f-notes">Opombe</label>
@@ -527,11 +741,111 @@
         const form = $('#song-form', root);
         const ytInput = $('#f-yt', root);
         const ytHelp = $('#yt-help', root);
+        const genreInput = $('#f-genre', root);
+        const tempoInput = $('#f-tempo', root);
+
+        /* Samodejno vpiše vrednost, ne povozi pa tega, kar je uporabnik vpisal sam. */
+        const autofill = (input, value) => {
+          if (!value || (input.value && input.value !== input.dataset.auto)) return;
+          input.value = value;
+          input.dataset.auto = input.value;
+        };
+
+        const updateChips = () => {
+          const on = splitCategories(genreInput.value).map(normKey);
+          $$('#genre-chips .chip', root).forEach((c) => {
+            const active = on.includes(normKey(c.dataset.cat));
+            c.classList.toggle('is-active', active);
+            c.setAttribute('aria-pressed', active);
+          });
+        };
+        updateChips();
+        genreInput.addEventListener('input', updateChips);
+        $('#genre-chips', root).addEventListener('click', (e) => {
+          const chip = e.target.closest('[data-cat]');
+          if (!chip) return;
+          const list = splitCategories(genreInput.value);
+          const rest = list.filter((c) => normKey(c) !== normKey(chip.dataset.cat));
+          genreInput.value = (rest.length < list.length ? rest : [...list, chip.dataset.cat]).join(', ');
+          updateChips();
+        });
+
+        // Tapkanje: povprečje zadnjih udarcev, po 2 s premora se začne znova
+        let taps = [];
+        $('.tempo-tools', root).addEventListener('click', (e) => {
+          const b = e.target.closest('[data-tempo]');
+          if (!b) return;
+          if (b.dataset.tempo === 'tap') {
+            if (taps.length && e.timeStamp - taps[taps.length - 1] > 2000) taps = [];
+            taps = [...taps, e.timeStamp].slice(-8);
+            if (taps.length < 2) return;
+            const interval = (taps[taps.length - 1] - taps[0]) / (taps.length - 1);
+            tempoInput.value = parseTempo(60000 / interval) ?? tempoInput.value;
+          } else {
+            const factor = b.dataset.tempo === 'half' ? 0.5 : 2;
+            tempoInput.value = parseTempo(Number(tempoInput.value) * factor) ?? tempoInput.value;
+          }
+        });
+
+        const setHelp = (text, isError) => {
+          ytHelp.className = isError ? 'error' : 'help';
+          ytHelp.textContent = text;
+        };
+
+        let currentId = null;
+        async function loadFromLink(id) {
+          const server = getServer();
+          const stale = () => currentId !== id || !root.isConnected;
+
+          // Analiza traja dlje; če je obrazec medtem že shranjen, dopolni shranjeno pesem
+          const needsAnalysis = server && (!editing || !s.key || !s.tempo);
+          const analysis = needsAnalysis && analyzeVideo(server, id).then((r) => {
+            if (!stale()) {
+              autofill($('#f-key', root), r.key);
+              autofill(tempoInput, parseTempo(r.tempo));
+            } else if (!root.isConnected) {
+              songs.filter((x) => youtubeId(x.youtube) === id).forEach((x) => fillFromAnalysis(x, r));
+            }
+          });
+          if (analysis) analysis.catch(() => {}); // napako pokažemo spodaj, če je obrazec še odprt
+
+          setHelp('Berem podatke …');
+          let message = '✓ Naslov in izvajalec prebrana – preveri, ali se ujemata.';
+          let failed = false;
+          try {
+            const info = await fetchVideoInfo(id, server);
+            if (stale()) return;
+            const parsed = parseVideoTitle(info.title, info.author_name, artists);
+            autofill($('#f-title', root), parsed.title);
+            autofill($('#f-artist', root), parsed.artist);
+            autofill(genreInput, parsed.categories.join(', '));
+            updateChips();
+          } catch {
+            if (stale()) return;
+            failed = true;
+            message = 'Podatkov o videu ni bilo mogoče prebrati, vpiši jih ročno.';
+          }
+          if (!analysis) return setHelp(message, failed);
+
+          setHelp(`${message} Določam še tonaliteto in tempo …`, failed);
+          try {
+            await analysis;
+            if (!stale()) setHelp(`${message} Tonaliteta in tempo sta ocenjena iz posnetka.`, failed);
+          } catch (err) {
+            if (!stale()) setHelp(`${message} Tonalitete in tempa ni bilo mogoče določiti: ${serverError(err)}`, true);
+          }
+        }
+
+        let linkTimer;
         ytInput.addEventListener('input', () => {
           const v = ytInput.value.trim();
-          if (!v) { ytHelp.className = 'help'; ytHelp.textContent = 'Prilepi link do posnetka, da ga lahko predvajaš direktno iz aplikacije.'; return; }
-          if (youtubeId(v)) { ytHelp.className = 'help'; ytHelp.textContent = '✓ YouTube posnetek prepoznan'; }
-          else { ytHelp.className = 'error'; ytHelp.textContent = 'To ni YouTube link – shranil se bo kot navaden link.'; }
+          const id = youtubeId(v);
+          if (id && id === currentId) return;
+          clearTimeout(linkTimer);
+          currentId = id;
+          if (!v) setHelp(YT_HELP);
+          else if (!id) setHelp('To ni YouTube link – shranil se bo kot navaden link.', true);
+          else linkTimer = setTimeout(() => loadFromLink(id), 300);
         });
         root.addEventListener('click', (e) => {
           if (e.target.closest('[data-act="close"]')) closeSheet();
@@ -547,7 +861,8 @@
             learnedNote: String(fd.get('learnedNote') || '').trim(),
             status: fd.get('status'),
             key: String(fd.get('key') || '').trim(),
-            genre: String(fd.get('genre') || '').trim(),
+            tempo: parseTempo(fd.get('tempo')),
+            genre: splitCategories(fd.get('genre')).join(', '),
             notes: String(fd.get('notes') || ''),
             favorite: fd.get('favorite') === 'on',
           };
@@ -570,7 +885,7 @@
             toast('Pesem dodana');
           }
         });
-        if (!editing) setTimeout(() => $('#f-title', root).focus(), 300);
+        if (!editing) setTimeout(() => ytInput.focus(), 300);
       },
     });
   }
@@ -702,6 +1017,14 @@
     };
   }
 
+  function saveBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+
   async function exportSongs(list, { backup = false } = {}) {
     if (!list.length) return;
     const today = new Date().toISOString().slice(0, 10);
@@ -726,12 +1049,7 @@
       console.warn('Deljenje ni uspelo, prenašam datoteko.', err);
     }
 
-    const blob = new Blob([json], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url; a.download = filename;
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    saveBlob(new Blob([json], { type: 'application/json' }), filename);
     toast(`Shranjeno: ${filename}`);
     return true;
   }
@@ -913,8 +1231,10 @@
     for (const { song } of chosen) {
       const idx = songs.findIndex((s) => dupeKey(s) === dupeKey(song));
       if (idx >= 0) {
+        // Prazna polja iz datoteke (npr. starejša kopija brez tempa) ne izbrišejo obstoječih
         const { id, createdAt, ...rest } = song;
-        songs[idx] = { ...songs[idx], ...rest, updatedAt: now };
+        const filled = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== '' && v !== null));
+        songs[idx] = { ...songs[idx], ...filled, updatedAt: now };
         updated++;
       } else {
         songs.push({ ...song, id: uid(), createdAt: song.createdAt || now, updatedAt: now });
@@ -952,6 +1272,7 @@
   function runAction(action) {
     switch (action) {
       case 'add': showForm(); break;
+      case 'server': showServerSettings(); break;
       case 'import-text': showImportText(); break;
       case 'import-json': $('#json-file').click(); break;
       case 'select-mode':
@@ -993,6 +1314,13 @@
       if (!c) return;
       ui.filter = c.dataset.filter;
       $$('#filter-chips .chip').forEach((x) => x.classList.toggle('is-active', x === c));
+      renderList();
+    });
+
+    $('#category-chips').addEventListener('click', (e) => {
+      const c = e.target.closest('[data-category]');
+      if (!c) return;
+      ui.category = ui.category === c.dataset.category ? '' : c.dataset.category;
       renderList();
     });
 

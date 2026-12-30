@@ -1,10 +1,11 @@
 /* Service worker: aplikacija deluje tudi brez interneta.
    Ob vsaki spremembi datotek povečaj VERSION, da se telefon posodobi. */
-const VERSION = 'repertoar-v1';
+const VERSION = 'repertoar-v2';
 const ASSETS = [
   './',
   'index.html',
   'css/styles.css',
+  'js/youtube.js',
   'js/app.js',
   'manifest.webmanifest',
   'icons/icon.svg',
@@ -31,7 +32,7 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
 
   // Lastne datoteke: najprej omrežje (da dobiš posodobitve), ob napaki predpomnilnik
-  if (url.origin === location.origin) {
+  if (url.origin === location.origin && !url.pathname.startsWith('/api/')) {
     e.respondWith(
       fetch(req)
         .then((res) => {

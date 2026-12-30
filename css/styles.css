@@ -370,3 +370,16 @@ h1 { margin: 2px 0 0; font-size: 30px; font-weight: 750; letter-spacing: -0.02em
 .song__sub .sep { color: var(--faint); flex-shrink: 0; }
 .song__meta { margin-top: 6px; }
 .song__meta .badge { font-size: 11px; padding: 1px 7px; }
+
+/* ---------- Kategorije in tempo ---------- */
+.chip--small { font-size: 13px; padding: 5px 12px; }
+.chips--wrap { flex-wrap: wrap; overflow: visible; margin: 0 0 8px; padding: 0; }
+.stepper { display: flex; align-items: center; gap: 6px; }
+.stepper button { width: 40px; height: 40px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); font-size: 20px; touch-action: manipulation; }
+.stepper input { width: 64px; height: 40px; text-align: center; background: var(--bg); border: 1px solid var(--border-strong); border-radius: 12px; font-size: 16px; outline: 0; }
+.stepper input:focus { border-color: var(--accent); }
+.stepper input, #f-tempo { appearance: textfield; -moz-appearance: textfield; }
+.stepper input::-webkit-inner-spin-button, #f-tempo::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.tempo-tools { display: flex; gap: 6px; margin-top: 6px; }
+.tempo-tools button { flex: 1; min-height: 36px; padding: 0 8px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); font-size: 13px; font-weight: 600; touch-action: manipulation; }
+.info__row:has(.stepper) { align-items: center; }
