@@ -53,7 +53,7 @@ tests/                 – testi: node --test tests/*.test.js
 
 ## Posodabljanje
 
-Po spremembi datotek povečaj `VERSION` v `sw.js` (npr. `repertoar-v3`), da telefon naloži novo različico.
+Po spremembi datotek povečaj `VERSION` v `sw.js` (npr. `repertoar-v6`), da telefon naloži novo različico.
 
 ## Format izvozne datoteke
 
