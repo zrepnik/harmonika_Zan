@@ -7,6 +7,7 @@ Mobilna aplikacija (PWA) za seznam pesmi, ki jih znam igrati na harmoniko.
 - **Seznam pesmi** z iskanjem, filtri (Glasbena šola / Sam / Drugo / Se učim / Priljubljene) in razvrščanjem
 - **Dodajanje z linkom**: prilepiš YouTube link, naslov in izvajalec se izpolnita sama
 - **Kategorije** (polka, valček, instrumental …): pesem jih ima lahko več, seznam lahko po njih filtriraš
+- **Original uglasitev harmonike** (HEA, CFB, CisFisH …) s premikom posnetka na B-Es-As; po njej lahko razvrščaš in iščeš
 - **MP3 iz telefona**: aplikacija iz posnetka oceni original tonaliteto in tempo (oboje lahko popraviš ročno)
 - **Predvajalnik za vajo**: tonaliteto spreminjaš po poltonih (±12), tempo od 50 do 150 %, neodvisno drug od drugega; nastavitev se shrani pri pesmi
 - **YouTube link** za vsako pesem: predvajanje direktno v aplikaciji ali v YouTube aplikaciji
@@ -53,7 +54,7 @@ tests/                 – testi: node --test tests/*.test.js
 
 ## Posodabljanje
 
-Po spremembi datotek povečaj `VERSION` v `sw.js` (npr. `repertoar-v6`), da telefon naloži novo različico.
+Po spremembi datotek povečaj `VERSION` v `sw.js` (npr. `repertoar-v7`), da telefon naloži novo različico.
 
 ## Format izvozne datoteke
 
@@ -63,7 +64,7 @@ Po spremembi datotek povečaj `VERSION` v `sw.js` (npr. `repertoar-v6`), da tele
   "version": 1,
   "songs": [
     { "title": "Na Golici", "artist": "Avsenik", "youtube": "https://youtu.be/…",
-      "source": "sola", "learnedNote": "", "key": "B-dur", "tempo": 120, "genre": "polka, instrumental",
+      "source": "sola", "learnedNote": "", "tuning": "HEA", "key": "H-dur", "tempo": 120, "genre": "polka, instrumental",
       "status": "znam", "favorite": true, "notes": "" }
   ]
 }

@@ -23,6 +23,8 @@
   const KEYS = ['C', 'F', 'B', 'Es', 'As', 'Des', 'Ges', 'G', 'D', 'A', 'E', 'H'].map((k) => `${k}-dur`)
     .concat(['a', 'd', 'g', 'c', 'f', 'b', 'es', 'e', 'h', 'fis', 'cis', 'gis'].map((k) => `${k}-mol`));
   const TEMPO_MIN = 30, TEMPO_MAX = 300;
+  // Uglasitev harmonike na posnetku -> za koliko poltonov posnetek premaknem na svojo B-Es-As
+  const TUNINGS = { ADG: 1, BEsAs: 0, HEA: -1, CFB: -2, CisFisH: -3, DGC: -4 };
   const SHIFT_MAX = 12;               // poltoni
   const RATE_MIN = 0.5, RATE_MAX = 1.5; // hitrost predvajanja
   const AUDIO_TYPES = 'audio/*,.mp3,.m4a,.wav';
@@ -31,6 +33,7 @@
     artist: 'Po izvajalcu',
     newest: 'Najnovejše najprej',
     source: 'Po tem, kje sem se naučil',
+    tuning: 'Po uglasitvi',
   };
 
   const collator = new Intl.Collator('sl', { sensitivity: 'base', numeric: true });
@@ -146,6 +149,9 @@
   }
   function clamp(v, min, max) { return Math.min(max, Math.max(min, v)); }
 
+  const signed = (n) => (n > 0 ? `+${n}` : String(n).replace('-', '−'));
+  const tuningLabel = (tuning) => `${tuning} (${signed(TUNINGS[tuning])})`;
+
   /** Kategorije so v polju genre ločene z vejico, npr. »polka, instrumental«. */
   function splitCategories(genre) {
     const seen = new Set();
@@ -178,6 +184,7 @@
       learnedNote: String(raw.learnedNote ?? '').trim().slice(0, 200),
       key: String(raw.key ?? '').trim().slice(0, 40),
       genre: String(raw.genre ?? '').trim().slice(0, 60),
+      tuning: raw.tuning in TUNINGS ? raw.tuning : '',
       tempo: parseTempo(raw.tempo),
       shift: clamp(Math.round(Number(raw.shift)) || 0, -SHIFT_MAX, SHIFT_MAX), // moja nastavitev pri vaji
       rate: clamp(Number(raw.rate) || 1, RATE_MIN, RATE_MAX),
@@ -246,7 +253,7 @@
       }
       if (ui.category && !splitCategories(s.genre).some((c) => normKey(c) === ui.category)) return false;
       if (!q) return true;
-      const hay = normKey([s.title, s.artist, s.key, s.genre, s.learnedNote, s.notes].join(' '));
+      const hay = normKey([s.title, s.artist, s.tuning, s.key, s.genre, s.learnedNote, s.notes].join(' '));
       return q.split(' ').every((w) => hay.includes(w));
     });
     return sortSongs(list, prefs.sort);
@@ -264,6 +271,10 @@
         const order = Object.keys(SOURCES);
         return arr.sort((a, b) => order.indexOf(a.source) - order.indexOf(b.source) || byTitle(a, b));
       }
+      case 'tuning': {
+        const order = [...Object.keys(TUNINGS), ''];
+        return arr.sort((a, b) => order.indexOf(a.tuning) - order.indexOf(b.tuning) || byTitle(a, b));
+      }
       default:
         return arr.sort(byTitle);
     }
@@ -277,6 +288,7 @@
       }
       case 'artist': return song.artist || 'Brez izvajalca';
       case 'source': return SOURCES[song.source].label;
+      case 'tuning': return song.tuning ? tuningLabel(song.tuning) : 'Brez uglasitve';
       default: return null;
     }
   }
@@ -315,6 +327,7 @@
         : ICON.note;
       const meta = [];
       if (s.artist) meta.push(`<span>${esc(s.artist)}</span>`);
+      if (s.tuning) meta.push(`<span>${esc(tuningLabel(s.tuning))}</span>`);
       if (s.key) meta.push(`<span>${esc(s.key)}</span>`);
       if (s.tempo) meta.push(`<span>${s.tempo} BPM</span>`);
       const metaHtml = meta.join('<span class="sep">·</span>');
@@ -449,6 +462,7 @@
     const rows = [
       ['Kje sem se naučil', SOURCES[s.source].label + (s.learnedNote ? ` – ${s.learnedNote}` : '')],
       ['Status', STATUSES[s.status]],
+      ['Original uglasitev', s.tuning ? tuningLabel(s.tuning) : 'Ni vpisana'],
       ['Original tonaliteta', s.key || 'Ni vpisana'],
       s.genre && ['Kategorija', splitCategories(s.genre).join(', ')],
       ['Dodano', formatDate(s.createdAt)],
@@ -634,7 +648,7 @@
   function renderPlayerSettings(root, songId) {
     const s = songs.find((x) => x.id === songId);
     const { shift, rate } = readPlayerSettings(root);
-    const steps = shift > 0 ? `+${shift}` : String(shift).replace('-', '−');
+    const steps = signed(shift);
     const key = transposeKey(s.key, shift);
     const percent = `${Math.round(rate * 100)} %`;
     $('#p-key', root).textContent = key ? `${key}${shift ? ` (${steps})` : ''}` : `${steps} poltonov`;
@@ -698,7 +712,7 @@
 
   function showForm(songId) {
     const editing = songId ? songs.find((x) => x.id === songId) : null;
-    const s = editing || { title: '', artist: '', youtube: '', source: 'sola', learnedNote: '', key: '', tempo: null, genre: '', status: 'znam', favorite: false, notes: '' };
+    const s = editing || { title: '', artist: '', youtube: '', source: 'sola', learnedNote: '', tuning: '', key: '', tempo: null, genre: '', status: 'znam', favorite: false, notes: '' };
     const seg = (name, options, value) => `
       <div class="segmented" role="radiogroup">
         ${Object.entries(options).map(([k, v]) => `
@@ -743,6 +757,14 @@
             ${categories.map((c) => `<button type="button" class="chip chip--small" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}
           </div>
           <input id="f-genre" name="genre" maxlength="60" value="${esc(s.genre)}" placeholder="Izberi zgoraj ali vpiši svojo">
+        </div>
+        <div class="field">
+          <label for="f-tuning">Original uglasitev harmonike</label>
+          <select id="f-tuning" name="tuning">
+            <option value="">Ni vpisana</option>
+            ${Object.keys(TUNINGS).map((k) => `<option value="${k}" ${s.tuning === k ? 'selected' : ''}>${tuningLabel(k)}</option>`).join('')}
+          </select>
+          <div class="help">Številka pove, za koliko poltonov se posnetek premakne na B-Es-As.</div>
         </div>
         <div class="row">
           <div class="field">
@@ -922,6 +944,7 @@
             learnedNote: String(fd.get('learnedNote') || '').trim(),
             status: fd.get('status'),
             key: String(fd.get('key') || '').trim(),
+            tuning: fd.get('tuning'),
             tempo: parseTempo(fd.get('tempo')),
             genre: splitCategories(fd.get('genre')).join(', '),
             notes: String(fd.get('notes') || ''),
@@ -934,6 +957,8 @@
             toast('Vpiši naslov pesmi');
             return;
           }
+          // Nova uglasitev nastavi tudi premik v predvajalniku
+          if (data.tuning && data.tuning !== s.tuning) data.shift = TUNINGS[data.tuning];
           if (editing) {
             savedId = editing.id;
             updateSong(editing.id, data);
@@ -1252,7 +1277,7 @@
             <input type="checkbox" data-i="${i}" ${dupe ? '' : 'checked'}>
             <span class="import-item__body">
               <span class="import-item__title">${esc(song.title)}</span>
-              <span class="import-item__meta">${esc([song.artist, SOURCES[song.source].label, youtubeId(song.youtube) ? 'YouTube ✓' : ''].filter(Boolean).join(' · '))}</span>
+              <span class="import-item__meta">${esc([song.artist, song.tuning, SOURCES[song.source].label, youtubeId(song.youtube) ? 'YouTube ✓' : ''].filter(Boolean).join(' · '))}</span>
             </span>
           </label>`).join('')}
       </div>
